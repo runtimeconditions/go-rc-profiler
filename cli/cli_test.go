@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"os"
+	"path/filepath"
 )
 
 func run(args ...string) (string, string, error) {
@@ -54,5 +56,66 @@ func TestUnknownCommandExitsOne(t *testing.T) {
 func TestValidateExtensionRequiresPackage(t *testing.T) {
 	if _, _, err := run("validate-extension"); err == nil || !strings.Contains(err.Error(), "-package is required") {
 		t.Fatal(err)
+	}
+}
+
+func TestCommandNameFollowsPrefix(t *testing.T) {
+	t.Setenv("RC_COMMAND_PREFIX", "")
+	if commandName() != "go-rc-profiler" {
+		t.Fatal(commandName())
+	}
+	t.Setenv("RC_COMMAND_PREFIX", "rc profile go")
+	if commandName() != "rc profile go" {
+		t.Fatal(commandName())
+	}
+}
+
+func TestProjectAndDirAreTheSameFlag(t *testing.T) {
+	for _, flagName := range []string{"--project", "--dir"} {
+		_, _, err := run("validate-extensions", flagName, t.TempDir())
+		var exit *ExitError
+		if errors.As(err, &exit) && exit.Code == 2 {
+			t.Fatalf("%s was not accepted: %v", flagName, err)
+		}
+	}
+}
+
+func TestUsageUsesTheCommandName(t *testing.T) {
+	t.Setenv("RC_COMMAND_PREFIX", "rc profile go")
+	_, stderr, err := run("generate", "-h")
+	if err != nil || !strings.HasPrefix(stderr, "usage: rc profile go generate --project") {
+		t.Fatalf("%v %q", err, stderr)
+	}
+}
+
+func TestGenerateRequiresNameAndWorkloadURI(t *testing.T) {
+	var exit *ExitError
+	_, _, err := run("generate", "--project", t.TempDir())
+	if !errors.As(err, &exit) || exit.Code != 2 || !strings.Contains(err.Error(), "--name is required") {
+		t.Fatalf("%v", err)
+	}
+	_, _, err = run("generate", "--project", t.TempDir(), "--name", "x")
+	if !errors.As(err, &exit) || exit.Code != 2 || !strings.Contains(err.Error(), "--workload-uri is required") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestRequireGoModule(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireGoModule(sub); err == nil || !strings.Contains(err.Error(), "no Go module found in") {
+		t.Fatalf("%v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireGoModule(sub); err != nil {
+		t.Fatalf("a parent go.mod should count: %v", err)
+	}
+	if err := requireGoModule(filepath.Join(root, "missing")); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("%v", err)
 	}
 }

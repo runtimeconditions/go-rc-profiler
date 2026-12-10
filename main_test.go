@@ -46,7 +46,7 @@ func TestGeneratedEntryPointRequiresInstalledBindingsWithoutWritingProfile(t *te
 		t.Fatal(err)
 	}
 	outPath := filepath.Join(t.TempDir(), "profile.yaml")
-	result := runProfiler(t, "generate", "-dir", dir, "-out", outPath)
+	result := runProfiler(t, "generate", "-dir", dir, "--name", "x", "--workload-uri", "urn:example:x", "-out", outPath)
 	requireExitCode(t, result, 1)
 	if result.stdout != "" || !strings.Contains(result.stderr, "no imported generated Go binding packages") {
 		t.Fatalf("expected missing installed binding failure without profile output, got stdout %q, stderr %q", result.stdout, result.stderr)
@@ -80,7 +80,7 @@ func TestGeneratedEntryPointRequiresTypeCheckedSource(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nvar _ = missingSymbol\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := runProfiler(t, "generate", "-dir", dir)
+	result := runProfiler(t, "generate", "-dir", dir, "--name", "x", "--workload-uri", "urn:example:x")
 	requireExitCode(t, result, 1)
 	if result.stdout != "" || !strings.Contains(result.stderr, "missingSymbol") || strings.Contains(result.stderr, "not yet implemented") {
 		t.Fatalf("expected Go type-checking error before extraction, got stdout %q, stderr %q", result.stdout, result.stderr)
@@ -103,7 +103,7 @@ func TestValidateExtensionsRejectsWorkloadWithoutBindings(t *testing.T) {
 }
 
 // TestFailuresReportDiagnosticsAndExitNonZero locks the failure contract every
-// caller depends on: a runtimeconditions-prefixed diagnostic on stderr, nothing
+// caller depends on: a diagnostic that starts with the command name on stderr, nothing
 // on stdout, and a non-zero exit status.
 func TestFailuresReportDiagnosticsAndExitNonZero(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
@@ -112,7 +112,7 @@ func TestFailuresReportDiagnosticsAndExitNonZero(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "generate", args: []string{"-dir", missing}},
+		{name: "generate", args: []string{"-dir", missing, "--name", "x", "--workload-uri", "urn:example:x"}},
 		{name: "validate-extension", args: []string{"validate-extension", "-dir", missing, "-package", "example.com/missing"}},
 		{name: "validate-extensions", args: []string{"validate-extensions", "-dir", missing}},
 	}
@@ -124,7 +124,7 @@ func TestFailuresReportDiagnosticsAndExitNonZero(t *testing.T) {
 			if result.stdout != "" {
 				t.Fatalf("a failing run must not write a profile to stdout, got: %s", result.stdout)
 			}
-			if !strings.HasPrefix(result.stderr, "runtimeconditions: ") {
+			if !strings.HasPrefix(result.stderr, "go-rc-profiler: ") {
 				t.Fatalf("unexpected diagnostic: %q", result.stderr)
 			}
 		})
@@ -141,9 +141,9 @@ func runProfiler(t *testing.T, args ...string) profilerResult {
 	t.Helper()
 	var stdout, stderr strings.Builder
 	command := exec.Command(profilerBinary, args...)
-	command.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
 	command.Stdout = &stdout
 	command.Stderr = &stderr
+	command.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod", "RC_COMMAND_PREFIX=")
 
 	err := command.Run()
 	result := profilerResult{stdout: stdout.String(), stderr: stderr.String()}
