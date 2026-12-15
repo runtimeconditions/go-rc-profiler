@@ -44,6 +44,16 @@ release `v0.4.0`, checked against the digest in
 [the build script](scripts/build-with-core-schema.sh), and embedded in each
 binary. A manual workflow run builds artifacts without publishing a release.
 
+After a stable release is published, the workflow sends a `repository_dispatch` event to
+[rc-cli](https://github.com/runtimeconditions/rc-cli), which links this profiler, so rc-cli opens
+a pull request that moves to the new release. The event needs the `RC_CLI_DISPATCH_TOKEN`
+secret: a fine-grained token with access to `runtimeconditions/rc-cli` only and the
+**Contents: Read and write** permission, owned by the `runtimeconditions` organization. Such a
+token expires, so renew it before then. Without it the release still publishes, and rc-cli's
+**Bump Go profiler** workflow can be run by hand. If the `notify-rc-cli` job fails, for example
+because the token expired, renew the token and use **Re-run failed jobs** on that release run,
+or run rc-cli's workflow by hand.
+
 ## Use as a library
 
 Package `cli` exposes the command line as `cli.Run(ctx, args, stdout, stderr)`, and `cli.Exit` turns its
