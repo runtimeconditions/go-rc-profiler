@@ -5,10 +5,7 @@ Conditions Profile. It recognizes declarations made through generated Go
 extension binding packages. It analyzes source and package resources without
 running the project or its dependencies.
 
-Runtime Conditions is seeking adoption by an established parent project. The
-repositories in this organization support implementation, review, and demos;
-they are not intended to present Runtime Conditions as a standalone foundation
-or competing project. Start at https://runtimeconditions.github.io/.
+Start here: https://runtimeconditions.github.io/
 
 ## What you need
 
